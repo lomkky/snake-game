@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>经典贪吃蛇 - 撞墙死亡版</title>
+    <style>
+        body {
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #1a1a1a;
+            color: white;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+
+        canvas {
+            background-color: #000;
+            border: 4px solid #ff4444;
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.2);
+        }
+
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 10px;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        #high-score {
+            color: #ffd700;
+        }
+
+        #game-over {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            text-align: center;
+            border: 2px solid #ff4444;
+            border-radius: 10px;
+            display: none;
+            z-index: 10;
+        }
+
+        .hint {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #888;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="stats">
+        <div>得分: <span id="score">0</span></div>
+        <div>最高分: <span id="high-score">0</span></div>
+    </div>
+
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+    <div id="game-over">
+        <h1 style="color: #ff4444; margin-top: 0;">GAME OVER</h1>
+        <p id="final-msg">你撞墙了！</p>
+        <p>按 <kbd style="background:#333; padding:2px 5px; border-radius:3px;">空格键</kbd> 重新开始</p>
+    </div>
+
+    <div class="hint">使用方向键控制 | 撞墙或撞到自己都会死亡</div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const highScoreDisplay = document.getElementById('high-score');
+        const gameOverDisplay = document.getElementById('game-over');
+        const finalMsg = document.getElementById('final-msg');
+
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+
+        let snake, food, dx, dy, score, highScore, gameSpeed, gameTimer, changingDirection;
+        let isGameOver = false;
+
+        // 加载最高分
+        highScore = localStorage.getItem('snakeHighScore') || 0;
+        highScoreDisplay.textContent = highScore;
+
+        function initGame() {
+            snake = [
+                { x: 10 * gridSize, y: 10 * gridSize },
+                { x: 9 * gridSize, y: 10 * gridSize },
+                { x: 8 * gridSize, y: 10 * gridSize }
+            ];
+            dx = gridSize;
+            dy = 0;
+            score = 0;
+            gameSpeed = 150;
+            isGameOver = false;
+            changingDirection = false;
+
+            scoreDisplay.textContent = score;
+            gameOverDisplay.style.display = 'none';
+
+            generateFood();
+            runGame();
+        }
+
+        function generateFood() {
+            food = {
+                x: Math.floor(Math.random() * tileCount) * gridSize,
+                y: Math.floor(Math.random() * tileCount) * gridSize,
+                type: Math.random() < 0.15 ? 'GOLD' : 'NORMAL'
+            };
+            if (snake.some(s => s.x === food.x && s.y === food.y)) generateFood();
+        }
+
+        function runGame() {
+            if (isGameOver) return;
+
+            gameTimer = setTimeout(() => {
+                changingDirection = false;
+                clearCanvas();
+                drawFood();
+                moveSnake();
+                if (!isGameOver) {
+                    drawSnake();
+                    runGame();
+                }
+            }, gameSpeed);
+        }
+
+        function clearCanvas() {
+            ctx.fillStyle = "black";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function drawSnake() {
+            snake.forEach((part, index) => {
+                ctx.fillStyle = index === 0 ? "#4CAF50" : "#81C784";
+                ctx.fillRect(part.x, part.y, gridSize - 2, gridSize - 2);
+            });
+        }
+
+        function drawFood() {
+            ctx.fillStyle = food.type === 'GOLD' ? "#FFD700" : "#FF5252";
+            if (food.type === 'GOLD') {
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = "gold";
+            }
+            ctx.beginPath();
+            ctx.arc(food.x + gridSize / 2, food.y + gridSize / 2, gridSize / 2 - 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function moveSnake() {
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // --- 修改点：撞墙检测 ---
+            if (head.x < 0 || head.x >= canvas.width || head.y < 0 || head.y >= canvas.height) {
+                finalMsg.textContent = "你撞到了墙壁！";
+                endGame();
+                return;
+            }
+
+            // 检查撞到自己
+            if (snake.some(part => part.x === head.x && part.y === head.y)) {
+                finalMsg.textContent = "你撞到了自己！";
+                endGame();
+                return;
+            }
+
+            snake.unshift(head);
+
+            if (head.x === food.x && head.y === food.y) {
+                if (food.type === 'GOLD') {
+                    score += 30;
+                    gameSpeed = Math.max(40, gameSpeed - 8);
+                } else {
+                    score += 10;
+                    gameSpeed = Math.max(40, gameSpeed - 3);
+                }
+                scoreDisplay.textContent = score;
+                updateHighScore();
+                generateFood();
+            } else {
+                snake.pop();
+            }
+        }
+
+        function updateHighScore() {
+            if (score > highScore) {
+                highScore = score;
+                highScoreDisplay.textContent = highScore;
+                localStorage.setItem('snakeHighScore', highScore);
+            }
+        }
+
+        function endGame() {
+            isGameOver = true;
+            gameOverDisplay.style.display = 'block';
+            clearTimeout(gameTimer);
+        }
+
+        window.addEventListener('keydown', e => {
+            const key = e.keyCode;
+            const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, SPACE = 32;
+
+            if (key === SPACE && isGameOver) initGame();
+
+            if (changingDirection) return;
+
+            if (key === LEFT && dx === 0) { dx = -gridSize; dy = 0; changingDirection = true; }
+            if (key === UP && dy === 0) { dx = 0; dy = -gridSize; changingDirection = true; }
+            if (key === RIGHT && dx === 0) { dx = gridSize; dy = 0; changingDirection = true; }
+            if (key === DOWN && dy === 0) { dx = 0; dy = gridSize; changingDirection = true; }
+        });
+
+        initGame();
+    </script>
+</body>
+
+</html>
